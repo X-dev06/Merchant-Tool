@@ -1,0 +1,470 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Naira to Sats</title>
+
+<!-- QR library: qrcodejs from cdnjs (loaded from a CDN script tag, no build step) -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+
+<style>
+  /* ---------- Design tokens: dark background, Bitcoin-orange accents ---------- */
+  :root {
+    --btc-orange: #f7931a;
+    --bg: #0e0f13;
+    --surface: #171922;
+    --surface-2: #1e2230;
+    --text: #f4f4f5;
+    --muted: #9aa0ae;
+    --border: #2a2f3f;
+    --error: #ff6b6b;
+    --ok: #4cd964;
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    line-height: 1.5;
+    min-height: 100vh;
+  }
+
+  /* ---------- Layout: mobile-first single column, capped width on desktop ---------- */
+  .wrap {
+    max-width: 480px;
+    margin: 0 auto;
+    padding: 24px 16px 56px;
+  }
+
+  header { text-align: center; margin-bottom: 24px; }
+  header h1 {
+    margin: 0;
+    font-size: 1.9rem;
+    letter-spacing: -0.5px;
+    color: var(--btc-orange);
+  }
+  header p {
+    margin: 6px 0 0;
+    color: var(--muted);
+    font-size: 0.95rem;
+  }
+
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 18px;
+    margin-bottom: 16px;
+  }
+
+  /* ---------- Forms ---------- */
+  label {
+    display: block;
+    font-size: 0.8rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--muted);
+    margin-bottom: 6px;
+  }
+
+  input {
+    width: 100%;
+    padding: 12px 14px;
+    font-size: 1rem;
+    color: var(--text);
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    outline: none;
+  }
+  input:focus { border-color: var(--btc-orange); }
+  input::placeholder { color: #6b7280; }
+
+  .field { margin-bottom: 14px; }
+  .field:last-child { margin-bottom: 0; }
+
+  button {
+    width: 100%;
+    padding: 14px;
+    font-size: 1rem;
+    font-weight: 700;
+    color: #1a1205;
+    background: var(--btc-orange);
+    border: none;
+    border-radius: 10px;
+    cursor: pointer;
+  }
+  button:hover { filter: brightness(1.08); }
+  button:active { transform: translateY(1px); }
+
+  button.secondary {
+    background: transparent;
+    color: var(--btc-orange);
+    border: 1px solid var(--btc-orange);
+    padding: 10px;
+    font-weight: 600;
+    margin-top: 10px;
+  }
+
+  /* ---------- Messages ---------- */
+  .msg {
+    display: none;
+    border-radius: 10px;
+    padding: 12px 14px;
+    font-size: 0.9rem;
+    margin-top: 14px;
+  }
+  .msg.error { display: block; background: rgba(255,107,107,.12); border: 1px solid var(--error); color: var(--error); }
+  .msg.info { display: block; background: rgba(74,211,102,.1); border: 1px solid var(--ok); color: var(--ok); }
+
+  /* ---------- Quote result ---------- */
+  .quote-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-bottom: 4px;
+  }
+  .quote-head h2 { margin: 0; font-size: 1.05rem; }
+
+  .rate-line { color: var(--muted); font-size: 0.85rem; margin: 0 0 14px; }
+
+  .amounts { display: grid; gap: 10px; margin-bottom: 6px; }
+  .amount {
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 12px 14px;
+  }
+  .amount .k { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+  .amount .v { font-size: 1.7rem; font-weight: 700; color: var(--btc-orange); word-break: break-all; }
+
+  .timer { text-align: center; font-size: 0.9rem; color: var(--text); margin: 12px 0 0; }
+  .timer .clock { font-weight: 700; color: var(--btc-orange); }
+  .timer.expired .clock { color: var(--error); }
+
+  /* ---------- QR: big, on a white tile so scanners can read it on dark UI ---------- */
+  #qr-tile {
+    background: #fff;
+    border-radius: 14px;
+    padding: 16px;
+    margin: 0 auto;
+    width: min(320px, 100%);
+    display: flex;
+    justify-content: center;
+  }
+  #qr-tile img, #qr-tile canvas { width: 100%; height: auto; }
+
+  .uri-note {
+    word-break: break-all;
+    font-size: 0.75rem;
+    color: var(--muted);
+    margin: 12px 0 0;
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- ---------- Header ---------- -->
+  <header>
+    <h1>Naira to Sats</h1>
+    <p>Price in Naira, get paid in Bitcoin.</p>
+  </header>
+
+  <!-- ---------- Input form ---------- -->
+  <section class="card">
+    <div class="field">
+      <label for="item">Item name (optional)</label>
+      <input id="item" type="text" placeholder="e.g. Bag of rice" autocomplete="off" />
+    </div>
+
+    <div class="field">
+      <label for="price">Price in Naira (&#8358;)</label>
+      <input id="price" type="number" inputmode="decimal" min="0" step="any" placeholder="e.g. 2500" />
+    </div>
+
+    <div class="field">
+      <label for="address">Your Bitcoin address</label>
+      <input id="address" type="text" placeholder="bc1q..." autocomplete="off" spellcheck="false" />
+    </div>
+
+    <button id="generate">Generate payment</button>
+    <div id="form-msg" class="msg"></div>
+  </section>
+
+  <!-- ---------- Manual rate entry (hidden until the API fails) ---------- -->
+  <section class="card" id="manual-card" style="display:none">
+    <div class="field">
+      <label for="manual-rate">Enter BTC/NGN rate yourself</label>
+      <input id="manual-rate" type="number" inputmode="decimal" min="0" step="any" placeholder="e.g. 165000000" />
+    </div>
+    <button id="use-manual">Use this rate</button>
+  </section>
+
+  <!-- ---------- Quote + QR result (filled in by JS) ---------- -->
+  <section class="card" id="result" style="display:none">
+    <div class="quote-head">
+      <h2 id="quote-title">Payment</h2>
+      <p class="rate-line" style="margin:0" id="rate-line"></p>
+    </div>
+
+    <div class="amounts">
+      <div class="amount"><div class="k">BTC amount</div><div class="v" id="btc-amount"></div></div>
+      <div class="amount"><div class="k">Sats</div><div class="v" id="sats-amount"></div></div>
+    </div>
+
+    <div id="qr-tile"></div>
+    <p class="uri-note" id="uri-note"></p>
+
+    <button id="copy">Copy payment link</button>
+    <p class="timer" id="timer"></p>
+    <button class="secondary" id="refresh">Refresh rate</button>
+  </section>
+
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  /* ---------- Section: constants and element references ---------- */
+  var RATE_URL = "https://api.coingecko.com/api/v3/simple/price?ids=bitcoin&vs_currencies=ngn";
+  var SATS_PER_BTC = 100000000;
+  var QUOTE_TTL_MS = 10 * 60 * 1000; // quote valid for 10 minutes
+
+  var $ = function (id) { return document.getElementById(id); };
+  var elItem = $("item"), elPrice = $("price"), elAddress = $("address");
+  var elGenerate = $("generate"), elFormMsg = $("form-msg");
+  var elManualCard = $("manual-card"), elManualRate = $("manual-rate"), elUseManual = $("use-manual");
+  var elResult = $("result"), elQuoteTitle = $("quote-title"), elRateLine = $("rate-line");
+  var elBtc = $("btc-amount"), elSats = $("sats-amount"), elQrTile = $("qr-tile");
+  var elUriNote = $("uri-note"), elCopy = $("copy"), elTimer = $("timer"), elRefresh = $("refresh");
+
+  // Quote state kept between generate / refresh actions.
+  var state = { rate: null, rateTime: null, naira: null, item: "", address: "", manual: false };
+  var ticker = null;
+
+  /* ---------- Section: localStorage for the seller's address ---------- */
+  var LS_KEY = "naira2sats.address";
+  try { elAddress.value = localStorage.getItem(LS_KEY) || ""; } catch (e) {}
+  elAddress.addEventListener("input", function () {
+    try { localStorage.setItem(LS_KEY, elAddress.value.trim()); } catch (e) {}
+  });
+
+  /* ---------- Section: helpers ---------- */
+  function showMsg(el, text, kind) {
+    el.className = "msg" + (kind ? " " + kind : "");
+    el.textContent = text || "";
+  }
+
+  function fmtTime(ts) {
+    return new Date(ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+  }
+
+  function fmtRate(rate) {
+    return "NGN " + rate.toLocaleString(undefined, { maximumFractionDigits: 0 }) + " / BTC";
+  }
+
+  // Group integer sats with separators for readability.
+  function fmtSats(sats) { return sats.toLocaleString() + " sats"; }
+
+  // Fetch the live rate. Resolves with { rate, time }, rejects on any failure.
+  function fetchRate() {
+    return fetch(RATE_URL, { headers: { accept: "application/json" } })
+      .then(function (res) {
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        return res.json();
+      })
+      .then(function (data) {
+        var rate = data && data.bitcoin && data.bitcoin.ngn;
+        if (typeof rate !== "number" || !(rate > 0)) throw new Error("Unexpected response");
+        return rate;
+      });
+  }
+
+  /* ---------- Section: validation ---------- */
+  function readInputs() {
+    var price = parseFloat(elPrice.value);
+    var address = elAddress.value.trim();
+    var item = elItem.value.trim();
+
+    if (!isFinite(price) || price <= 0) return { error: "Enter a price greater than zero Naira." };
+    if (!address) return { error: "Enter your Bitcoin address." };
+    return { price: price, address: address, item: item };
+  }
+
+  /* ---------- Section: quote maths and rendering ---------- */
+  function renderQuote() {
+    var btc = state.naira / state.rate;
+    var sats = Math.round(btc * SATS_PER_BTC);
+    var btc8 = btc.toFixed(8); // BTC amount at 8 decimals
+
+    // Rebuild the whole QR each time so no stale code remains.
+    elQrTile.innerHTML = "";
+
+    // BIP21 URI: bitcoin:<address>?amount=<btc>&label=<item name>
+    var uri = "bitcoin:" + state.address + "?amount=" + btc8;
+    if (state.item) uri += "&label=" + encodeURIComponent(state.item);
+
+    try {
+      new QRCode(elQrTile, { text: uri, width: 288, height: 288, correctLevel: QRCode.CorrectLevel.M });
+    } catch (e) {
+      elQrTile.textContent = "QR code could not be generated.";
+    }
+
+    elQuoteTitle.textContent = state.item ? ("Pay for " + state.item) : "Bitcoin payment";
+    elRateLine.textContent =
+      fmtRate(state.rate) + (state.manual ? " (manual)" : "") + " at " + fmtTime(state.rateTime);
+    elBtc.textContent = btc8 + " BTC";
+    elSats.textContent = fmtSats(sats);
+    elUriNote.textContent = uri;
+    elResult.style.display = "block";
+    showMsg(elFormMsg, "", null);
+
+    startTimer();
+  }
+
+  function generateWithRate(rate, isManual) {
+    var input = readInputs();
+    if (input.error) { showMsg(elFormMsg, input.error, "error"); elResult.style.display = "none"; return; }
+
+    state = {
+      rate: rate,
+      rateTime: Date.now(),
+      naira: input.price,
+      item: input.item,
+      address: input.address,
+      manual: !!isManual
+    };
+    renderQuote();
+  }
+
+  /* ---------- Section: generate button (fetch rate, with error fallback) ---------- */
+  elGenerate.addEventListener("click", function () {
+    // Validate first so the seller gets form errors before any network wait.
+    var input = readInputs();
+    if (input.error) { showMsg(elFormMsg, input.error, "error"); elResult.style.display = "none"; return; }
+
+    elGenerate.disabled = true;
+    elGenerate.textContent = "Fetching rate...";
+    elManualCard.style.display = "none";
+
+    fetchRate()
+      .then(function (rate) {
+        elGenerate.disabled = false;
+        elGenerate.textContent = "Generate payment";
+        generateWithRate(rate, false);
+      })
+      .catch(function () {
+        elGenerate.disabled = false;
+        elGenerate.textContent = "Generate payment";
+        elResult.style.display = "none";
+        showMsg(
+          elFormMsg,
+          "Could not fetch the live BTC/NGN rate (network or API problem). Enter the rate manually below and press \u201cUse this rate\u201d.",
+          "error"
+        );
+        elManualCard.style.display = "block";
+        elManualRate.focus();
+      });
+  });
+
+  /* ---------- Section: manual rate entry ---------- */
+  elUseManual.addEventListener("click", function () {
+    var rate = parseFloat(elManualRate.value);
+    if (!isFinite(rate) || rate <= 0) {
+      showMsg(elFormMsg, "Enter a manual rate greater than zero.", "error");
+      return;
+    }
+    showMsg(elFormMsg, "Using your manual rate. It will not update automatically.", "info");
+    generateWithRate(rate, true);
+  });
+
+  /* ---------- Section: 10-minute quote countdown ---------- */
+  function startTimer() {
+    if (ticker) clearInterval(ticker);
+    tick();
+    ticker = setInterval(tick, 1000);
+  }
+
+  function tick() {
+    if (!state.rateTime) return;
+    var left = state.rateTime + QUOTE_TTL_MS - Date.now();
+    if (left <= 0) {
+      elTimer.className = "timer expired";
+      elTimer.innerHTML = "Rate expired. <span class=\"clock\">Refresh rate</span> for a new quote.";
+      if (ticker) { clearInterval(ticker); ticker = null; }
+      return;
+    }
+    var m = Math.floor(left / 60000);
+    var s = Math.floor((left % 60000) / 1000);
+    elTimer.className = "timer";
+    elTimer.innerHTML = "Rate valid for <span class=\"clock\">" + m + ":" + (s < 10 ? "0" : "") + s + "</span>";
+  }
+
+  /* ---------- Section: refresh rate button ---------- */
+  elRefresh.addEventListener("click", function () {
+    if (state.manual) {
+      showMsg(elFormMsg, "You are on a manual rate. Update it in the rate box and press \u201cUse this rate\u201d.", "info");
+      elManualCard.style.display = "block";
+      return;
+    }
+    elRefresh.disabled = true;
+    fetchRate()
+      .then(function (rate) {
+        elRefresh.disabled = false;
+        state.rate = rate;
+        state.rateTime = Date.now();
+        renderQuote();
+      })
+      .catch(function () {
+        elRefresh.disabled = false;
+        showMsg(elFormMsg, "Rate refresh failed. You can continue with the old quote or type the rate manually.", "error");
+        elManualCard.style.display = "block";
+      });
+  });
+
+  /* ---------- Section: copy payment link ---------- */
+  elCopy.addEventListener("click", function () {
+    var uri = elUriNote.textContent;
+    if (!uri) return;
+
+    function done(ok) {
+      showMsg(elFormMsg, ok ? "Payment link copied." : "Copy failed. Select the link text below the QR code instead.", ok ? "info" : "error");
+    }
+
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(uri).then(function () { done(true); }, function () { legacyCopy(uri, done); });
+    } else {
+      legacyCopy(uri, done);
+    }
+  });
+
+  // Fallback copy path for browsers that block the async clipboard API
+  // (including some contexts where index.html is opened directly from disk).
+  function legacyCopy(text, done) {
+    try {
+      var ta = document.createElement("textarea");
+      ta.value = text;
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      var ok = document.execCommand("copy");
+      document.body.removeChild(ta);
+      done(ok);
+    } catch (e) {
+      done(false);
+    }
+  }
+})();
+</script>
+</body>
+</html>
